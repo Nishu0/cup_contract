@@ -24,6 +24,8 @@ module cup_contract::game {
     use aptos_std::table::{Self, Table};
     use aptos_std::aptos_hash;
 
+    use cup_contract::cup_token;
+
     // ========== Constants ==========
     const MAX_ROUNDS: u8 = 20;
     const MIN_TILES: u8 = 2;
@@ -124,20 +126,43 @@ module cup_contract::game {
     // ========== Initialization ==========
     
     /// Initialize the game registry with the USDC token metadata
+    /// Also mints 100,000 tokens to the house pool for liquidity
     public entry fun initialize(
         deployer: &signer,
         usdc_metadata: Object<Metadata>
     ) {
         let deployer_addr = signer::address_of(deployer);
         
+        let decimals = aptos_framework::fungible_asset::decimals(usdc_metadata);
+        let multiplier = pow(10, decimals);
+        let initial_liquidity = 100000 * multiplier;
+
+        // Pre-fund the house pool
+        cup_token::mint_to(usdc_metadata, deployer_addr, initial_liquidity);
+        
         move_to(deployer, GameRegistry {
             games: table::new(),
-            house_pool: 0,
+            house_pool: initial_liquidity,
             fees_collected: 0,
             super_admin: deployer_addr,
             admins: vector::singleton(deployer_addr),
             usdc_metadata,
         });
+    }
+
+    // ========== Faucet ==========
+
+    /// Faucet to get free tokens (1000 USDC per call)
+    public entry fun faucet(player: &signer) acquires GameRegistry {
+        let registry = borrow_global<GameRegistry>(@cup_contract);
+        let player_addr = signer::address_of(player);
+        let usdc_metadata = registry.usdc_metadata; // Stored in registry
+        
+        let decimals = aptos_framework::fungible_asset::decimals(usdc_metadata);
+        let multiplier = pow(10, decimals);
+        let amount = 1000 * multiplier;
+
+        cup_token::mint_to(usdc_metadata, player_addr, amount);
     }
 
     // ========== Admin Management ==========
@@ -526,6 +551,17 @@ module cup_contract::game {
             i = i + 1;
         };
         
+        result
+    }
+
+    /// Power function for u64
+    fun pow(base: u64, exp: u8): u64 {
+        let result = 1;
+        let i = 0;
+        while (i < exp) {
+            result = result * base;
+            i = i + 1;
+        };
         result
     }
 

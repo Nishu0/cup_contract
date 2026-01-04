@@ -8,8 +8,8 @@ module cup_contract::game_tests {
     use aptos_framework::fungible_asset::{Self, Metadata};
     use aptos_framework::primary_fungible_store;
     use aptos_std::aptos_hash;
+    use cup_contract::cup_token;
     use cup_contract::game;
-
     use aptos_framework::timestamp;
 
     // Test constants
@@ -21,45 +21,48 @@ module cup_contract::game_tests {
         // Initialize timestamp for testing
         timestamp::set_time_has_started_for_testing(framework);
 
-        // Create a test fungible asset (USDC)
-        let constructor_ref = &object::create_sticky_object(signer::address_of(admin));
-        primary_fungible_store::create_primary_store_enabled_fungible_asset(
-            constructor_ref,
-            option::none(),
+        // Initialize token registry for test
+        cup_token::init_for_test(admin);
+
+        // Create USDC using token module
+        let usdc_metadata = cup_token::create_fa(
+            admin,
             string::utf8(b"USDC Coin"),
             string::utf8(b"USDC"),
             6,
+            option::none(),
             string::utf8(b"http://example.com/icon.png"),
-            string::utf8(b"http://example.com"),
         );
-        let mint_ref = fungible_asset::generate_mint_ref(constructor_ref);
-        let usdc_metadata = object::object_from_constructor_ref<Metadata>(constructor_ref);
         
-        // Initialize game module
+        // Initialize game module (Should mint 100,000 USDC to house pool)
         game::initialize(admin, usdc_metadata);
         
-        // Fund admin (house pool)
-        let house_amount = 1000000000; // 1000 USDC
-        primary_fungible_store::mint(&mint_ref, signer::address_of(admin), house_amount);
-        
-        // Fund player
-        let player_amount = 100000000; // 100 USDC
-        primary_fungible_store::mint(&mint_ref, signer::address_of(player), player_amount);
-        
-        // Deposit to house pool
-        game::deposit_to_house(admin, 1000000000);
+        // Fund player via faucet (Should mint 1,000 USDC)
+        game::faucet(player);
         
         usdc_metadata
     }
 
     #[test(framework = @aptos_framework, admin = @cup_contract, player = @0x123)]
     fun test_e2e_game_flow(framework: &signer, admin: &signer, player: &signer) {
-        setup_env(framework, admin, player);
+        let usdc = setup_env(framework, admin, player);
         
+        // precise integer matching for 6 decimals
+        let decimals_mul = 1000000;
+        
+        // Verify House Pool Initial Liquidity (100k)
+        let house_pool = game::get_house_pool();
+        assert!(house_pool == 100000 * decimals_mul, 100);
+        
+        // Verify Player Faucet Balance (1k)
+        let player_addr = signer::address_of(player);
+        let player_balance = primary_fungible_store::balance(player_addr, usdc);
+        assert!(player_balance == 1000 * decimals_mul, 101);
+
         let game_id = x"01";
         let player_seed = x"1111"; // 2 bytes
         let _tiles_array = vector[3, 4, 5]; // 3 rounds
-        let bet_amount = 1000000; // 1 USDC
+        let bet_amount = 5 * decimals_mul; // 5 USDC (max bet is 1% of 100k = 1000 USDC)
         
         // Construct Merkle Tree for testing
         // Round 0: 3 tiles. Player Seed: 1111. Let's pick server seed later.
@@ -154,9 +157,9 @@ module cup_contract::game_tests {
         // Initial House: 1000. +Bet 1 = 1001. -Payout 1.45 = 999.55.
         
         let (gross, fee, net) = game::calculate_potential_payout(game_id, 0);
-        assert!(gross == 1500000, 1);
-        assert!(fee == 50000, 2);
-        assert!(net == 1450000, 3);
+        assert!(gross == 7500000, 1);
+        assert!(fee == 250000, 2);
+        assert!(net == 7250000, 3);
     }
     
     // ========== Helpers duplicating internal logic for test verification ==========

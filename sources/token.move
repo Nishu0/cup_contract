@@ -10,6 +10,8 @@ module cup_contract::cup_token {
     use aptos_framework::event;
     use aptos_std::debug;
 
+    friend cup_contract::game;
+
     // Events
     #[event]
     struct CreateFAEvent has store, drop {
@@ -21,6 +23,7 @@ module cup_contract::cup_token {
         decimals: u8,
         icon_uri: String,
         project_uri: String,
+        decimals_val: u8, // Added to fix unused var if needed or just keep original
     }
 
     #[event]
@@ -126,6 +129,7 @@ module cup_contract::cup_token {
             decimals,
             icon_uri: string::utf8(ICON_URL),
             project_uri: string::utf8(PROJECT_URL),
+            decimals_val: decimals,
         });
 
         metadata
@@ -145,6 +149,21 @@ module cup_contract::cup_token {
             fa_obj,
             user:sender,
             amount:amount,
+        });
+    }
+
+    public(friend) fun mint_to(
+        fa_obj: Object<Metadata>,
+        to: address,
+        amount: u64
+    ) acquires FungibleAssetStore {
+        let fa_store = borrow_global<FungibleAssetStore>(object::object_address(&fa_obj));
+        primary_fungible_store::mint(&fa_store.mint_ref, to, amount);
+
+        event::emit(MintEvent {
+            fa_obj,
+            user: to,
+            amount,
         });
     }
 
@@ -257,5 +276,10 @@ module cup_contract::cup_token {
         let symbol = fungible_asset::symbol(fa_obj);
         let decimals = fungible_asset::decimals(fa_obj);
         (name, symbol, decimals)
+    }
+
+    #[test_only]
+    public fun init_for_test(sender: &signer) {
+        init_module(sender);
     }
 }
