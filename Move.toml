@@ -1,0 +1,16 @@
+[package]
+name = "cup_contracts"
+version = "1.0.0"
+authors = []
+
+[addresses]
+cup_contract = "47a078bfe6b1bf6028bbea0d29b1b1de25245d8b886262b549a54c61fde0b2a8"
+
+[dev-addresses]
+
+[dependencies.AptosFramework]
+git = "https://github.com/movementlabsxyz/aptos-core.git"
+rev = "movement"
+subdir = "aptos-move/framework/aptos-framework"
+
+[dev-dependencies]
