@@ -16,10 +16,13 @@
 module cup_contract::game {
     use std::signer;
     use std::vector;
+    use std::string;
+    use std::option;
     use aptos_framework::event;
     use aptos_framework::timestamp;
     use aptos_framework::fungible_asset::Metadata;
     use aptos_framework::object::Object;
+    use aptos_framework::fungible_asset;
     use aptos_framework::primary_fungible_store;
     use aptos_std::table::{Self, Table};
     use aptos_std::aptos_hash;
@@ -34,6 +37,7 @@ module cup_contract::game {
     const MAX_BET_PERCENT: u64 = 1; // 1% of house pool
     const MAX_WIN_PERCENT: u64 = 5; // 5% of house pool
     const PERCENT_DENOMINATOR: u64 = 100;
+    const USDC_DECIMALS: u8 = 6;
 
     // ========== Error Codes ==========
     const E_NOT_AUTHORIZED: u64 = 1;
@@ -124,10 +128,23 @@ module cup_contract::game {
     }
 
     // ========== Initialization ==========
+
+
+    public entry fun initialize(admin: &signer){
+        //get the registry
+        move_to(admin, GameRegistry {
+            games: table::new(),
+            house_pool: 0,
+            fees_collected: 0,
+            super_admin: signer::address_of(admin),
+            admins: vector::singleton(signer::address_of(admin)),
+            usdc_metadata: initialize_usdc(admin),
+        });
+    } 
     
     /// Initialize the game registry with the USDC token metadata
     /// Also mints 100,000 tokens to the house pool for liquidity
-    public entry fun initialize(
+    public entry fun pool_initialize(
         deployer: &signer,
         usdc_metadata: Object<Metadata>
     ) {
@@ -139,15 +156,21 @@ module cup_contract::game {
 
         // Pre-fund the house pool
         cup_token::mint_to(usdc_metadata, deployer_addr, initial_liquidity);
-        
-        move_to(deployer, GameRegistry {
-            games: table::new(),
-            house_pool: initial_liquidity,
-            fees_collected: 0,
-            super_admin: deployer_addr,
-            admins: vector::singleton(deployer_addr),
-            usdc_metadata,
-        });
+    }
+
+
+    // ===== Create Token ====//
+
+    fun initialize_usdc(account: &signer): Object<fungible_asset::Metadata> {
+        let supply=option::none();
+        cup_token::create_fa(
+            account,
+            string::utf8(b"USDC"),
+            string::utf8(b"USDC"),
+            USDC_DECIMALS,
+            supply,
+            string::utf8(b"https://6778953.fs1.hubspotusercontent-na1.net/hubfs/6778953/Brand/USDC/USDC_Icon.svg")
+        )
     }
 
     // ========== Faucet ==========
